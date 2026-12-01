@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cap au large</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+/*
+VOICE: joyeux, artisanal, un jouet qu'on a envie de prendre en main.
+IDEA: un portfolio-archipel : chaque île est une section, on y accoste en bateau.
+PICTURE: la mer low-poly plein écran, le petit bateau rouge au centre, son sillage.
+COLOUR and TYPE: bleu lagon dominant, sable en soutien, rouge corail en accent ; Fredoka + Nunito.
+LAYOUT: la scène prend tout l'écran ; HUD discret aux coins, fiche d'île qui glisse à droite (en bas sur mobile).
+*/
+:root{color-scheme:light;--sea:#1fa6c9;--deep:#0d4f66;--sand:#f4dca6;--coral:#e9533d;--ink:#173a47;--card:#fffdf7}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#9fe3f0;color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+h1,h2,h3,.f{font-family:Fredoka,Nunito,sans-serif}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+
+#intro{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:linear-gradient(180deg,rgba(13,79,102,.15),rgba(13,79,102,.55));z-index:20;transition:opacity .6s}
+#intro.gone{opacity:0;pointer-events:none}
+.card{background:var(--card);border-radius:22px;box-shadow:0 6px 0 rgba(13,79,102,.35),0 24px 60px rgba(13,79,102,.35)}
+#intro .card{max-width:460px;width:100%;padding:30px 30px 26px;text-align:center}
+#intro h1{margin:0;font-size:clamp(38px,8vw,52px);line-height:1.05;color:var(--deep);font-weight:700}
+#intro p{margin:10px 0 0}
+#go{margin-top:22px;border:0;border-radius:16px;background:var(--coral);color:#fff;font-family:Fredoka,sans-serif;font-weight:600;font-size:21px;padding:14px 28px;min-height:52px;box-shadow:0 5px 0 #a8321f;transition:transform .1s,box-shadow .1s}
+#go:active{transform:translateY(4px);box-shadow:0 1px 0 #a8321f}
+#go:disabled{opacity:.6;cursor:wait}
+.keys{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 14px;margin-top:20px;font-size:14px;color:#3d6370}
+kbd{display:inline-block;min-width:26px;padding:1px 7px;border-radius:7px;background:#e9f6f9;border:1px solid #b9dde6;border-bottom-width:3px;font:600 13px/20px Nunito,sans-serif;color:var(--deep);text-align:center}
+.small{font-size:13px;color:#5b7a84}
+
+.hud{position:fixed;z-index:5;pointer-events:none}
+#tl{top:14px;left:14px}
+#tl .who{font:600 20px/1.1 Fredoka,sans-serif;color:#fff;text-shadow:0 2px 0 rgba(13,79,102,.45)}
+#count{margin-top:8px;display:inline-flex;align-items:center;gap:8px;background:rgba(255,253,247,.92);border-radius:12px;padding:5px 12px 5px 8px;font-weight:800;font-size:15px;color:var(--deep)}
+#count i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff6b0,#f5b70a 60%,#c88600);display:inline-block}
+#map{top:14px;right:14px;width:128px;height:128px;border-radius:50%;box-shadow:0 4px 0 rgba(13,79,102,.3);background:rgba(13,79,102,.35)}
+#hint{bottom:14px;left:14px;background:rgba(255,253,247,.9);border-radius:14px;padding:8px 12px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;max-width:calc(100vw - 200px)}
+#btns{bottom:14px;right:14px;display:flex;gap:8px;pointer-events:auto}
+#btns button{width:48px;height:48px;border-radius:14px;border:0;background:var(--card);color:var(--deep);box-shadow:0 4px 0 rgba(13,79,102,.35);display:grid;place-items:center}
+#btns button:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(13,79,102,.35)}
+#btns svg{width:24px;height:24px}
+
+#toast{position:fixed;top:18%;left:50%;transform:translate(-50%,-10px);z-index:8;background:var(--card);border-radius:16px;padding:10px 18px;font:600 18px/1.3 Fredoka,sans-serif;color:var(--deep);box-shadow:0 5px 0 rgba(13,79,102,.3);opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;text-align:center;max-width:90vw}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+#panel{position:fixed;z-index:6;top:160px;right:14px;width:340px;max-height:calc(100vh - 240px);overflow:auto;padding:20px 22px;transform:translateX(120%);transition:transform .45s cubic-bezier(.2,1.3,.4,1)}
+#panel.on{transform:none}
+#panel:not(.on){visibility:hidden;transition:transform .3s,visibility 0s .3s}
+body:not(.play) .hud{opacity:0;pointer-events:none}.hud{transition:opacity .6s}
+#panel h2{margin:0 0 6px;font-size:32px;line-height:1.05;color:var(--deep);font-weight:700}
+#panel .tag{display:inline-block;font:600 12px/1 Nunito;background:var(--sand);color:#7a5a17;border-radius:999px;padding:4px 9px;margin:0 4px 4px 0}
+#panel article{padding:12px 0;border-top:2px dashed #e4eef0}
+#panel article:first-of-type{border-top:0}
+#panel h3{margin:0;font-size:19px;color:var(--ink);font-weight:600}
+#panel p{margin:4px 0 8px}
+#panel .row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #eef3f4}
+#panel .row b{white-space:nowrap}
+#panel .sec{display:none}#panel .sec.on{display:block}
+.note{margin-top:10px;font-size:13px;color:#6f8b93}
+
+#stick{position:fixed;z-index:7;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:3px solid rgba(255,255,255,.8);background:rgba(255,255,255,.18);display:none;pointer-events:none}
+#stick b{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:#fff;box-shadow:0 3px 0 rgba(13,79,102,.35)}
+#err{display:none;position:fixed;inset:0;z-index:30;place-items:center;padding:24px;text-align:center;background:#9fe3f0}
+
+@media (max-width:600px){
+  #panel{top:auto;bottom:76px;left:10px;right:10px;width:auto;max-height:46vh;transform:translateY(calc(100% + 100px))}
+  #map{width:96px;height:96px}
+  #hint{display:none}
+  #tl .who{font-size:17px}
+}
+@media (hover:none){#hint{display:none}}
+@media (prefers-reduced-motion:reduce){#panel,#toast,#intro{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Scène 3D : un bateau sur la mer"></canvas>
+
+<div id="intro">
+  <div class="card">
+    <h1>Cap au large</h1>
+    <p>Le portfolio de Marin Leclerc, développeur créatif. Prenez la barre et accostez sur les îles pour découvrir ses projets.</p>
+    <button id="go" disabled>Chargement…</button>
+    <div class="keys">
+      <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> ou <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> naviguer</span>
+      <span><kbd>Maj</kbd> turbo</span>
+      <span><kbd>K</kbd> klaxon</span>
+      <span><kbd>R</kbd> retour au port</span>
+    </div>
+    <p class="small">Sur mobile : glissez le doigt dans la direction voulue.</p>
+  </div>
+</div>
+
+<div id="tl" class="hud">
+  <div class="who">Marin Leclerc · portfolio</div>
+  <div id="count"><i></i><span id="cn">0 / 7 bouées d'or</span></div>
+</div>
+<canvas id="map" class="hud" width="256" height="256" aria-hidden="true"></canvas>
+<div id="hint" class="hud"><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> naviguer</span><span><kbd>Maj</kbd> turbo</span><span><kbd>K</kbd> klaxon</span><span>molette : zoom</span></div>
+<div id="btns" class="hud">
+  <button id="bHorn" aria-label="Klaxon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l6 4V6L7 10z"/><path d="M17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+  <button id="bMute" aria-label="Couper le son"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></button>
+  <button id="bHome" aria-label="Retour au port"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v14M5 12H3a9 9 0 0 0 18 0h-2M8 10h8"/></svg></button>
+</div>
+<div id="toast"></div>
+<div id="stick"><b></b></div>
+
+<aside id="panel" class="card" aria-live="polite">
+  <section class="sec" data-id="home">
+    <h2>Bienvenue à bord</h2>
+    <p>Trois îles à explorer : <b>Projets</b>, <b>À propos</b> et <b>Contact</b>. La mini-carte en haut à droite vous guide.</p>
+    <p>Bonus : sept bouées d'or flottent dans l'archipel, et des tonneaux attendent d'être renversés droit devant.</p>
+  </section>
+  <section class="sec" data-id="projets">
+    <h2>Projets</h2>
+    <article><h3>Atlas des marées</h3><p>Carte interactive des horaires de marée de la côte bretonne, en WebGL.</p><span class="tag">Three.js</span><span class="tag">2025</span></article>
+    <article><h3>Phare.js</h3><p>Petite librairie open source d'animations de lumière pour le web.</p><span class="tag">TypeScript</span><span class="tag">Open source</span></article>
+    <article><h3>Carnet de bord</h3><p>Application de journal de navigation qui fonctionne hors-ligne.</p><span class="tag">PWA</span><span class="tag">2024</span></article>
+  </section>
+  <section class="sec" data-id="apropos">
+    <h2>À propos</h2>
+    <p>Développeur créatif installé à Brest, je fabrique des expériences web interactives où l'on apprend en jouant.</p>
+    <div class="row"><span>Spécialités</span><b>WebGL, 3D, UI</b></div>
+    <div class="row"><span>Expérience</span><b>8 ans</b></div>
+    <div class="row"><span>Disponibilité</span><b>Printemps 2027</b></div>
+  </section>
+  <section class="sec" data-id="contact">
+    <h2>Contact</h2>
+    <p>Une idée de projet ? Envoyez une bouteille à la mer, ou plus simplement un e-mail.</p>
+    <div class="row"><span>E-mail</span><b>bonjour@exemple.fr</b></div>
+    <div class="row"><span>GitHub</span><b>@marin-leclerc</b></div>
+    <div class="row"><span>Ville</span><b>Brest, France</b></div>
+  </section>
+  <p class="note">Contenu d'exemple, à remplacer par le vôtre.</p>
+</aside>
+
+<div id="err"><div class="card" style="padding:24px;max-width:420px"><h2 class="f" style="margin:0 0 8px">La 3D n'a pas pu démarrer</h2><p style="margin:0">Votre navigateur bloque WebGL ou la librairie Three.js n'a pas pu être chargée. Essayez de recharger la page ou d'ouvrir un autre navigateur.</p></div></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+if (typeof THREE === 'undefined') { $('err').style.display = 'grid'; throw new Error('THREE missing'); }
+
+/* ---------- monde ---------- */
+const canvas = $('c');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
+catch (e) { $('err').style.display = 'grid'; throw e; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const SKY = 0x9fe3f0;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 70, 150);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.5, 400);
+
+scene.add(new THREE.HemisphereLight(0xeafcff, 0x2a7f99, 0.75));
+const sun = new THREE.DirectionalLight(0xfff1d6, 0.85);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera; sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38; sc.near = 1; sc.far = 120;
+sun.shadow.bias = -0.0008; sc.updateProjectionMatrix();
+scene.add(sun, sun.target);
+
+const mat = color => new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: 6, specular: 0x111111 });
+const shade = m => { m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return m; };
+
+/* hauteur des vagues */
+const wave = (x, z, t) =>
+  0.32 * Math.sin(x * 0.16 + t * 1.1) +
+  0.24 * Math.sin(z * 0.21 + t * 0.85 + x * 0.05) +
+  0.10 * Math.sin((x + z) * 0.45 + t * 1.9);
+
+/* mer : grille qui suit le bateau */
+const SEA = 220, SEG = 100, CELL = SEA / SEG;
+const seaGeo = new THREE.PlaneGeometry(SEA, SEA, SEG, SEG);
+seaGeo.rotateX(-Math.PI / 2);
+const seaPos = seaGeo.attributes.position;
+const baseX = new Float32Array(seaPos.count), baseZ = new Float32Array(seaPos.count);
+for (let i = 0; i < seaPos.count; i++) { baseX[i] = seaPos.getX(i); baseZ[i] = seaPos.getZ(i); }
+const sea = new THREE.Mesh(seaGeo, new THREE.MeshPhongMaterial({ color: 0x1fa6c9, specular: 0x9be8ff, shininess: 70, flatShading: true }));
+sea.receiveShadow = true;
+scene.add(sea);
+// fond sableux visible sous l'eau claire
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: 0x157fa0 }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -3; scene.add(floor);
+
+function updateSea(t, cx, cz) {
+  const ox = Math.round(cx / CELL) * CELL, oz = Math.round(cz / CELL) * CELL;
+  sea.position.set(ox, 0, oz);
+  floor.position.x = ox; floor.position.z = oz;
+  for (let i = 0; i < seaPos.count; i++) seaPos.setY(i, wave(baseX[i] + ox, baseZ[i] + oz, t));
+  seaPos.needsUpdate = true;
+}
+
+/* textes peints (comme au sol chez Bruno Simon) */
+const TEXTS = [];
+function textTexture(lines, o) {
+  o = Object.assign({ w: 1024, h: 256, size: 150, color: '#ffffff', bg: null, shadow: 'rgba(0,0,0,.18)' }, o);
+  const cv = document.createElement('canvas'); cv.width = o.w; cv.height = o.h;
+  const g = cv.getContext('2d');
+  const tx = new THREE.CanvasTexture(cv);
+  const paint = () => {
+    g.clearRect(0, 0, o.w, o.h);
+    if (o.bg) { g.fillStyle = o.bg; g.fillRect(0, 0, o.w, o.h); }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const lh = o.h / lines.length;
+    lines.forEach((l, i) => {
+      const sz = i === 0 ? o.size : o.size * 0.55;
+      g.font = `700 ${sz}px Fredoka, Nunito, sans-serif`;
+      if (o.shadow) { g.fillStyle = o.shadow; g.fillText(l, o.w / 2 + 6, lh * (i + 0.5) + 8); }
+      g.fillStyle = i === 0 ? o.color : (o.sub || o.color);
+      g.fillText(l, o.w / 2, lh * (i + 0.5));
+    });
+    tx.needsUpdate = true;
+  };
+  paint(); TEXTS.push(paint);
+  tx.anisotropy = 4;
+  return tx;
+}
+function groundText(lines, w, h, opts) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: textTexture(lines, opts), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
+  g.add(m); g.rotation.y = Math.PI / 4;
+  return g;
+}
+
+/* ---------- décor ---------- */
+function palm(s) {
+  const g = new THREE.Group();
+  const trunkM = mat(0x9b6a3c);
+  let y = 0, x = 0;
+  for (let i = 0; i < 4; i++) {
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.17 - i * 0.02, 0.22 - i * 0.02, 0.85, 5), trunkM);
+    x += 0.08 * i; seg.position.set(x, y + 0.42, 0); seg.rotation.z = -0.08 * i; g.add(seg); y += 0.8;
+  }
+  const leafM = mat(0x3f9f3c);
+  for (let i = 0; i < 6; i++) {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.07, 0.55), leafM);
+    const a = i / 6 * Math.PI * 2;
+    const p = new THREE.Group(); p.position.set(x + 0.1, y, 0); p.rotation.y = a;
+    leaf.position.x = 0.85; leaf.rotation.z = -0.45; p.add(leaf); g.add(p);
+  }
+  const nut = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), mat(0x6b4a2b)); nut.position.set(x + 0.15, y - 0.15, 0.1); g.add(nut);
+  g.scale.setScalar(s || 1);
+  return shade(g);
+}
+function rock(s, c) {
+  const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), mat(c || 0x8d99a0));
+  m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3); m.scale.y = 0.7;
+  return shade(m);
+}
+function lighthouse() {
+  const g = new THREE.Group();
+  const cols = [0xffffff, 0xe9533d, 0xffffff, 0xe9533d];
+  cols.forEach((c, i) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.95 - i * 0.12 - 0.12, 0.95 - i * 0.12, 1.3, 8), mat(c)); m.position.y = 0.65 + i * 1.3; g.add(m); });
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.8, 8), new THREE.MeshBasicMaterial({ color: 0xffe27a }));
+  lamp.position.y = 5.6; g.add(lamp);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.9, 8), mat(0x173a47)); roof.position.y = 6.45; g.add(roof);
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+  beam.rotation.z = Math.PI / 2; beam.position.x = 4.5;
+  const pivot = new THREE.Group(); pivot.position.y = 5.6; pivot.add(beam); g.add(pivot);
+  g.userData.pivot = pivot;
+  shade(g); beam.castShadow = false; lamp.castShadow = false;
+  return g;
+}
+function house() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 2.4), mat(0xfffaf0)); body.position.y = 1; g.add(body);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.5, 1.6, 4), mat(0x2a6fb0)); roof.position.y = 2.8; roof.rotation.y = Math.PI / 4; roof.scale.z = 0.85; g.add(roof);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.2, 0.1), mat(0x2a6fb0)); door.position.set(0, 0.6, 1.22); g.add(door);
+  [-0.95, 0.95].forEach(x => { const w = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.1), mat(0x9fe3f0)); w.position.set(x, 1.2, 1.22); g.add(w); });
+  const chim = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 0.4), mat(0xe9533d)); chim.position.set(0.8, 3.1, -0.3); g.add(chim);
+  return shade(g);
+}
+function signboard(lines) {
+  const g = new THREE.Group();
+  const postM = mat(0x8a5a32);
+  [-1.1, 1.1].forEach(x => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.4, 5), postM); p.position.set(x, 1.2, -0.05); g.add(p); });
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.4, 0.12), mat(0xc58b52)); back.position.y = 1.9; g.add(back);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.2), new THREE.MeshLambertMaterial({ map: textTexture(lines, { w: 512, h: 240, size: 64, color: '#173a47', sub: '#7a5a17', bg: '#fff4dc', shadow: null }) }));
+  face.position.set(0, 1.9, 0.07); g.add(face);
+  g.rotation.y = Math.PI / 4;
+  return shade(g);
+}
+function mailbox() {
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.3, 0.2), mat(0x8a5a32)); post.position.y = 0.65; g.add(post);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.7), mat(0x2a6fb0)); box.position.y = 1.55; g.add(box);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.1, 8, 1, false, 0, Math.PI), mat(0x2a6fb0)); top.rotation.z = Math.PI / 2; top.position.y = 1.9; g.add(top);
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.6, 0.3), mat(0xe9533d)); flag.position.set(0.25, 2.1, 0.4); g.add(flag);
+  g.rotation.y = Math.PI / 4;
+  return shade(g);
+}
+
+/* ---------- îles ---------- */
+const TOP = 1.25;
+const ISLANDS = [
+  { id: 'home', name: 'Port', x: 9, z: 9, r: 7, label: ['CAP AU LARGE', 'portfolio'], lw: 10, lh: 3.2 },
+  { id: 'projets', name: 'Projets', x: -40, z: -30, r: 9, label: ['PROJETS'], lw: 9, lh: 2.3 },
+  { id: 'apropos', name: 'À propos', x: -12, z: -60, r: 8, label: ['À PROPOS'], lw: 9, lh: 2.3 },
+  { id: 'contact', name: 'Contact', x: -56, z: 10, r: 8, label: ['CONTACT'], lw: 9, lh: 2.3 }
+];
+const SOLIDS = []; // obstacles fixes (cercles)
+const animated = [];
+
+function buildIsland(o) {
+  const g = new THREE.Group(); g.position.set(o.x, 0, o.z);
+  const sand = new THREE.Mesh(new THREE.CylinderGeometry(o.r, o.r + 1.3, 3.2, 10), mat(0xf4dca6)); sand.position.y = -0.9; g.add(sand);
+  const grass = new THREE.Mesh(new THREE.CylinderGeometry(o.r - 1.3, o.r - 0.9, 0.6, 10), mat(0x7cc35a)); grass.position.y = TOP - 0.3; g.add(grass);
+  shade(g);
+  // texte au sol, côté caméra
+  const t = groundText(o.label, o.lw, o.lh, { h: o.label.length > 1 ? 320 : 256, sub: '#fff6d8' });
+  t.position.set(1.2, TOP + 0.02, 1.2); g.add(t);
+  // décor à l'arrière
+  const back = (a, d) => [Math.cos(a) * d, Math.sin(a) * d];
+  const put = (obj, a, d, y) => { const [x, z] = back(a, d); obj.position.set(x, y == null ? TOP : y, z); g.add(obj); return obj; };
+  const BA = -3 * Math.PI / 4; // direction opposée à la caméra
+  if (o.id === 'home') {
+    const lh = put(lighthouse(), BA, 3.2); animated.push(t2 => { lh.userData.pivot.rotation.y = t2 * 0.9; });
+    put(palm(0.9), BA + 1.2, 4.2); put(palm(0.75), BA - 1.3, 4.4);
+  }
+  if (o.id === 'projets') {
+    put(signboard(['Atlas des', 'marées']), BA + 0.9, 4.2);
+    put(signboard(['Phare.js', 'open source']), BA, 4.6);
+    put(signboard(['Carnet', 'de bord']), BA - 0.9, 4.2);
+    put(palm(1), BA + 2, 6); put(palm(0.8), BA - 2, 6.2);
+  }
+  if (o.id === 'apropos') {
+    const h = put(house(), BA, 3.3); h.rotation.y = Math.PI / 4;
+    put(palm(1.1), BA + 1.4, 4.8); put(palm(0.85), BA - 1.5, 5);
+  }
+  if (o.id === 'contact') {
+    put(mailbox(), BA + 0.4, 3.5); put(palm(1), BA - 0.8, 4.6); put(palm(0.8), BA + 1.6, 5.2);
+  }
+  [0.6, 2.4, 4.1].forEach((a, i) => { const r2 = rock(0.6 + i * 0.15); r2.position.set(Math.cos(a) * (o.r + 0.4), 0.2, Math.sin(a) * (o.r + 0.4)); g.add(r2); });
+  // écume
+  const foam = new THREE.Mesh(new THREE.RingGeometry(o.r + 0.8, o.r + 1.8, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+  foam.rotation.x = -Math.PI / 2; g.add(foam);
+  animated.push(t2 => { foam.position.y = 0.32 + Math.sin(t2 * 1.4 + o.x) * 0.12; foam.scale.setScalar(1 + Math.sin(t2 * 1.2 + o.z) * 0.025); });
+  scene.add(g);
+  SOLIDS.push({ x: o.x, z: o.z, r: o.r + 0.8 });
+}
+ISLANDS.forEach(buildIsland);
+
+// rochers isolés
+[[-24, -38, 1.6], [-30, -2, 1.3], [-70, -12, 2], [6, -40, 1.4], [-46, -62, 1.8], [-80, 26, 1.6], [24, -16, 1.2], [-6, 26, 1.5]].forEach(([x, z, s]) => {
+  const g = new THREE.Group(); g.position.set(x, 0, z);
+  const a = rock(s, 0x7d8b92); a.position.y = 0.1; g.add(a);
+  const b = rock(s * 0.55, 0x96a3aa); b.position.set(s * 0.8, 0, s * 0.3); g.add(b);
+  scene.add(g); SOLIDS.push({ x, z, r: s * 1.15 });
+});
+
+/* ---------- bateau ---------- */
+const boat = new THREE.Group();
+const hullShape = new THREE.Shape();
+[[-1.25, -0.72], [0.75, -0.72], [1.75, 0], [0.75, 0.72], [-1.25, 0.72]].forEach(([x, y], i) => i ? hullShape.lineTo(x, y) : hullShape.moveTo(x, y));
+const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.55, bevelEnabled: false });
+hullGeo.rotateX(-Math.PI / 2);
+const hull = new THREE.Mesh(hullGeo, mat(0xe9533d)); hull.position.y = -0.15; boat.add(hull);
+const stripeGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.14, bevelEnabled: false }); stripeGeo.rotateX(-Math.PI / 2);
+const stripe = new THREE.Mesh(stripeGeo, mat(0xffffff)); stripe.position.y = 0.4; stripe.scale.set(1.02, 1, 1.03); boat.add(stripe);
+const deck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 1.25), mat(0xc58b52)); deck.position.set(-0.1, 0.5, 0); boat.add(deck);
+const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 1.0), mat(0xfffaf0)); cabin.position.set(-0.35, 0.86, 0); boat.add(cabin);
+const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.1, 1.15), mat(0x2a6fb0)); cabRoof.position.set(-0.35, 1.24, 0); boat.add(cabRoof);
+const win = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.25, 0.75), mat(0x173a47)); win.position.set(0.13, 0.95, 0); boat.add(win);
+const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 5), mat(0xffffff)); mast.position.set(-0.5, 1.8, 0); boat.add(mast);
+const flagB = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.03), mat(0xffcf3a)); flagB.position.set(-0.78, 2.2, 0); boat.add(flagB);
+const motor = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.6, 0.35), mat(0x333d44)); motor.position.set(-1.35, 0.3, 0); boat.add(motor);
+shade(boat);
+boat.rotation.order = 'YZX';
+scene.add(boat);
+
+const START = { x: -2, z: -2, h: 3 * Math.PI / 4 };
+const B = { x: START.x, z: START.z, vx: 0, vz: 0, h: START.h, w: 0, r: 1.35, m: 3, roll: 0, pitch: 0 };
+
+/* ---------- objets flottants ---------- */
+const FLOAT = [];
+function addFloat(mesh, x, z, o) {
+  shade(mesh); scene.add(mesh);
+  const f = Object.assign({ mesh, x, z, x0: x, z0: z, vx: 0, vz: 0, r: 0.6, m: 1, y: 0.15, spin: 0, ry: Math.random() * 6, anchor: false, kind: 'crate', alive: true }, o);
+  FLOAT.push(f); return f;
+}
+// quilles-tonneaux en triangle
+const BOWL = { x: -15, z: -15 };
+const dir = [-Math.SQRT1_2, -Math.SQRT1_2], perp = [Math.SQRT1_2, -Math.SQRT1_2];
+const barrelGeo = new THREE.CylinderGeometry(0.48, 0.48, 1.3, 9);
+const barrels = [];
+for (let row = 0; row < 4; row++) for (let i = 0; i <= row; i++) {
+  const off = (i - row / 2) * 1.25, fwd = row * 1.15;
+  const x = BOWL.x + dir[0] * fwd + perp[0] * off, z = BOWL.z + dir[1] * fwd + perp[1] * off;
+  const g = new THREE.Group();
+  const b = new THREE.Mesh(barrelGeo, mat(0xb5733c)); g.add(b);
+  [-0.38, 0.38].forEach(y => { const hoop = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 9), mat(0x4a4a4a)); hoop.position.y = y; g.add(hoop); });
+  const topW = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 9), mat(0xffffff)); topW.position.y = 0.66; g.add(topW);
+  barrels.push(addFloat(g, x, z, { r: 0.5, m: 0.5, y: 0.25, kind: 'barrel' }));
+}
+// caisses
+[[-28, -18], [-50, -8], [-20, -48], [-62, -40], [2, -24], [-36, 26]].forEach(([x, z]) => {
+  const g = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), mat(0xd59a55)); addFloat(g, x, z, { r: 0.7, m: 0.9, y: 0.15 });
+});
+// bouées rouges ancrées (balisage)
+[[-26, -26], [-32, -40], [-46, -16], [-20, -40], [-44, 0], [-16, -46]].forEach(([x, z], i) => {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 0.6, 8), mat(i % 2 ? 0x3aa655 : 0xe9533d)); g.add(base);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.1, 8), mat(i % 2 ? 0x3aa655 : 0xe9533d)); cone.position.y = 0.85; g.add(cone);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.45, 0.18, 8), mat(0xffffff)); band.position.y = 0.6; g.add(band);
+  addFloat(g, x, z, { r: 0.75, m: 4, y: 0.2, anchor: true, kind: 'marker' });
+});
+// bouées d'or à collecter
+const GOLD_POS = [[-22, -32], [-62, -24], [-30, -72], [10, -34], [-72, 30], [-30, 18], [22, -8]];
+const goldMat = new THREE.MeshPhongMaterial({ color: 0xffc21a, emissive: 0x7a4a00, shininess: 90, flatShading: true });
+GOLD_POS.forEach(([x, z]) => {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.22, 6, 12), goldMat); ring.rotation.x = Math.PI / 2; g.add(ring);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), goldMat); gem.position.y = 1.1; g.add(gem);
+  g.userData.gem = gem;
+  addFloat(g, x, z, { r: 0.85, m: 1, y: 0.15, kind: 'gold', anchor: true });
+});
+const GOLD_TOTAL = GOLD_POS.length;
+let gold = 0, strike = false;
+
+/* ---------- sillage ---------- */
+const wakeGeo = new THREE.CircleGeometry(0.35, 7); wakeGeo.rotateX(-Math.PI / 2);
+const WAKE = [];
+for (let i = 0; i < 140; i++) {
+  const m = new THREE.Mesh(wakeGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+  m.visible = false; scene.add(m);
+  WAKE.push({ m, life: 0, max: 1, vx: 0, vz: 0, x: 0, z: 0, s: 1 });
+}
+let wakeIdx = 0;
+function spawnWake(x, z, vx, vz, s, max) {
+  const p = WAKE[wakeIdx = (wakeIdx + 1) % WAKE.length];
+  Object.assign(p, { x, z, vx, vz, s, max, life: max }); p.m.visible = true;
+}
+
+/* ---------- son ---------- */
+let AC = null, engine = null, muted = false;
+function initAudio() {
+  if (AC) return;
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator(), o2 = AC.createOscillator(), lp = AC.createBiquadFilter(), g = AC.createGain();
+    o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = 42; o2.frequency.value = 21;
+    lp.type = 'lowpass'; lp.frequency.value = 260; g.gain.value = 0;
+    o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(AC.destination); o.start(); o2.start();
+    engine = { o, o2, g, lp };
+  } catch (e) { AC = null; }
+}
+function horn() {
+  initAudio(); if (!AC || muted) return;
+  const t = AC.currentTime, g = AC.createGain(), lp = AC.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 900;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.05); g.gain.setValueAtTime(0.16, t + 0.7); g.gain.linearRampToValueAtTime(0, t + 0.95);
+  [155, 196].forEach(f => { const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 1); });
+  lp.connect(g); g.connect(AC.destination);
+}
+function blip(f) {
+  if (!AC || muted) return;
+  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2, t + 0.15);
+  g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.45);
+}
+function thud(v) {
+  if (!AC || muted) return;
+  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.2);
+  g.gain.setValueAtTime(Math.min(0.25, v * 0.03), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.3);
+}
+
+/* ---------- entrées ---------- */
+const keys = {};
+const K = { up: ['ArrowUp', 'KeyW', 'KeyZ'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA', 'KeyQ'], right: ['ArrowRight', 'KeyD'], boost: ['ShiftLeft', 'ShiftRight'] };
+const held = n => K[n].some(c => keys[c]);
+let started = false;
+addEventListener('keydown', e => {
+  if (!started) return;
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  keys[e.code] = true; initAudio();
+  if (e.code === 'KeyK' && !e.repeat) horn();
+  if (e.code === 'KeyR' && !e.repeat) resetBoat();
+  if (e.code === 'KeyM' && !e.repeat) toggleMute();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+const stick = $('stick'), knob = stick.firstElementChild;
+const joy = { on: false, id: null, sx: 0, sy: 0, x: 0, y: 0 };
+canvas.addEventListener('pointerdown', e => {
+  if (!started) return;
+  initAudio(); canvas.focus();
+  Object.assign(joy, { on: true, id: e.pointerId, sx: e.clientX, sy: e.clientY, x: 0, y: 0 });
+  stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.style.display = 'block'; knob.style.transform = '';
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+});
+canvas.addEventListener('pointermove', e => {
+  if (!joy.on || e.pointerId !== joy.id) return;
+  let dx = e.clientX - joy.sx, dy = e.clientY - joy.sy; const d = Math.hypot(dx, dy), R = 50;
+  if (d > R) { dx *= R / d; dy *= R / d; }
+  joy.x = dx / R; joy.y = dy / R; knob.style.transform = `translate(${dx}px,${dy}px)`;
+});
+const endJoy = e => { if (e.pointerId !== joy.id) return; joy.on = false; joy.x = joy.y = 0; stick.style.display = 'none'; };
+canvas.addEventListener('pointerup', endJoy); canvas.addEventListener('pointercancel', endJoy);
+
+let zoom = 1;
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.min(1.8, Math.max(0.6, zoom * (e.deltaY > 0 ? 1.08 : 0.93))); }, { passive: false });
+
+$('bHorn').addEventListener('click', horn);
+$('bHome').addEventListener('click', () => resetBoat());
+$('bMute').addEventListener('click', toggleMute);
+function toggleMute() { muted = !muted; $('bMute').style.opacity = muted ? 0.45 : 1; $('bMute').setAttribute('aria-label', muted ? 'Remettre le son' : 'Couper le son'); toast(muted ? 'Son coupé' : 'Son activé'); }
+
+function resetBoat() {
+  Object.assign(B, { x: START.x, z: START.z, vx: 0, vz: 0, h: START.h, w: 0 });
+  camT.set(B.x, 0, B.z);
+  toast('Retour au port');
+}
+
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
+
+/* ---------- panneau des îles ---------- */
+let current = null;
+function showPanel(id) {
+  if (id === current) return; current = id;
+  document.querySelectorAll('#panel .sec').forEach(s => s.classList.toggle('on', s.dataset.id === id));
+  $('panel').classList.toggle('on', !!id);
+  if (id) blip(520);
+}
+
+/* ---------- mini-carte ---------- */
+const mapCv = $('map'), mg = mapCv.getContext('2d');
+function drawMap() {
+  const S = 256, c = S / 2, sc = 2.2;
+  mg.clearRect(0, 0, S, S);
+  mg.save(); mg.beginPath(); mg.arc(c, c, c - 2, 0, 7); mg.clip();
+  mg.fillStyle = '#1b8fb0'; mg.fillRect(0, 0, S, S);
+  const P = (x, z) => { const dx = x - B.x, dz = z - B.z; return [c + (dx - dz) * Math.SQRT1_2 * sc, c + (dx + dz) * Math.SQRT1_2 * sc]; };
+  mg.textAlign = 'center'; mg.textBaseline = 'middle';
+  ISLANDS.forEach(o => {
+    let [x, y] = P(o.x, o.z);
+    const dx = x - c, dy = y - c, d = Math.hypot(dx, dy), lim = c - 26;
+    if (d > lim) { // île hors carte : repère au bord
+      x = c + dx / d * lim; y = c + dy / d * lim;
+      mg.fillStyle = '#7cc35a'; mg.strokeStyle = '#fff'; mg.lineWidth = 3; mg.beginPath(); mg.arc(x, y, 9, 0, 7); mg.fill(); mg.stroke();
+      mg.fillStyle = '#fff'; mg.font = '600 19px Fredoka, sans-serif'; mg.fillText(o.name, x, y + (dy > 0 ? -20 : 20));
+      return;
+    }
+    mg.fillStyle = '#f4dca6'; mg.beginPath(); mg.arc(x, y, o.r * sc, 0, 7); mg.fill();
+    mg.fillStyle = '#7cc35a'; mg.beginPath(); mg.arc(x, y, (o.r - 1.5) * sc, 0, 7); mg.fill();
+    mg.fillStyle = '#173a47'; mg.font = '700 22px Fredoka, sans-serif'; mg.fillText(o.name, x, y);
+  });
+  FLOAT.forEach(f => { if (f.kind !== 'gold' || !f.alive) return; const [x, y] = P(f.x, f.z); mg.fillStyle = '#ffc21a'; mg.beginPath(); mg.arc(x, y, 6, 0, 7); mg.fill(); mg.strokeStyle = '#7a4a00'; mg.lineWidth = 2; mg.stroke(); });
+  // bateau
+  const a = Math.atan2(Math.cos(B.h) - Math.sin(B.h), Math.cos(B.h) + Math.sin(B.h)); // cap projeté sur la carte
+  mg.translate(c, c); mg.rotate(a);
+  mg.fillStyle = '#e9533d'; mg.strokeStyle = '#fff'; mg.lineWidth = 3;
+  mg.beginPath(); mg.moveTo(14, 0); mg.lineTo(-9, 9); mg.lineTo(-5, 0); mg.lineTo(-9, -9); mg.closePath(); mg.fill(); mg.stroke();
+  mg.restore();
+  mg.strokeStyle = 'rgba(255,255,255,.85)'; mg.lineWidth = 5; mg.beginPath(); mg.arc(c, c, c - 3, 0, 7); mg.stroke();
+}
+
+/* ---------- physique ---------- */
+const CENTER = { x: -22, z: -18 }, WORLD_R = 95;
+let warnT = 0;
+function collideSolids(o, bounce) {
+  let hit = 0;
+  for (const s of SOLIDS) {
+    const dx = o.x - s.x, dz = o.z - s.z, d = Math.hypot(dx, dz), min = s.r + o.r;
+    if (d < min && d > 0.0001) {
+      const nx = dx / d, nz = dz / d;
+      o.x = s.x + nx * min; o.z = s.z + nz * min;
+      const vn = o.vx * nx + o.vz * nz;
+      if (vn < 0) { o.vx -= (1 + bounce) * vn * nx; o.vz -= (1 + bounce) * vn * nz; hit = Math.max(hit, -vn); }
+    }
+  }
+  return hit;
+}
+function collidePair(a, b, e) {
+  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), min = a.r + b.r;
+  if (d >= min || d < 0.0001) return 0;
+  const nx = dx / d, nz = dz / d, over = min - d, ia = 1 / a.m, ib = 1 / b.m;
+  a.x -= nx * over * ia / (ia + ib); a.z -= nz * over * ia / (ia + ib);
+  b.x += nx * over * ib / (ia + ib); b.z += nz * over * ib / (ia + ib);
+  const vr = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+  if (vr >= 0) return 0;
+  const j = -(1 + e) * vr / (ia + ib);
+  a.vx -= j * ia * nx; a.vz -= j * ia * nz; b.vx += j * ib * nx; b.vz += j * ib * nz;
+  return -vr;
+}
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+let wakeAcc = 0, thudCool = 0;
+
+function stepBoat(dt, t) {
+  let thr = (held('up') ? 1 : 0) - (held('down') ? 0.6 : 0);
+  let steer = (held('left') ? 1 : 0) - (held('right') ? 1 : 0);
+  if (joy.on && Math.hypot(joy.x, joy.y) > 0.15) {
+    // direction voulue dans le repère écran -> monde
+    const dx = (joy.x + joy.y) * Math.SQRT1_2, dz = (joy.y - joy.x) * Math.SQRT1_2;
+    const want = Math.atan2(-dz, dx), diff = wrap(want - B.h);
+    steer = Math.max(-1, Math.min(1, diff * 2.2));
+    thr = Math.min(1, Math.hypot(joy.x, joy.y)) * (Math.abs(diff) > 2.4 ? 0.35 : 1);
+  }
+  const boost = held('boost');
+  const fx = Math.cos(B.h), fz = -Math.sin(B.h), lx = -fz, lz = fx;
+  const power = thr > 0 ? (boost ? 26 : 15) : 9;
+  B.vx += fx * thr * power * dt; B.vz += fz * thr * power * dt;
+  let vf = B.vx * fx + B.vz * fz, vl = B.vx * lx + B.vz * lz;
+  vf *= Math.exp(-(boost ? 0.75 : 0.95) * dt); vl *= Math.exp(-3.2 * dt);
+  B.vx = fx * vf + lx * vl; B.vz = fz * vf + lz * vl;
+  const turnTarget = steer * (0.45 + 1.6 * Math.min(1, Math.abs(vf) / 7)) * (vf < -0.3 ? -1 : 1);
+  B.w += (turnTarget - B.w) * Math.min(1, 5 * dt);
+  B.h += B.w * dt;
+  B.x += B.vx * dt; B.z += B.vz * dt;
+
+  const hit = collideSolids(B, 0.35);
+  if (hit > 2 && thudCool <= 0) { thud(hit); thudCool = 0.3; for (let i = 0; i < 6; i++) spawnWake(B.x + fx * 1.4, B.z + fz * 1.4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 1.3, 0.8); }
+  // limite du monde
+  const cx = B.x - CENTER.x, cz = B.z - CENTER.z, cd = Math.hypot(cx, cz);
+  if (cd > WORLD_R) {
+    const k = (cd - WORLD_R) * 2.5 * dt; B.vx -= cx / cd * k * 6; B.vz -= cz / cd * k * 6;
+    if (t - warnT > 4) { warnT = t; toast('La mer est trop agitée au large, demi-tour !'); }
+  }
+
+  // sillage
+  const speed = Math.hypot(B.vx, B.vz);
+  wakeAcc += dt;
+  if (speed > 1.2 && wakeAcc > 0.035) {
+    wakeAcc = 0;
+    const sx = B.x - fx * 1.3, sz = B.z - fz * 1.3, spread = 0.6 + speed * 0.05;
+    spawnWake(sx + lx * 0.55, sz + lz * 0.55, lx * spread - fx * 0.5, lz * spread - fz * 0.5, 0.7 + speed * 0.04, 1.8);
+    spawnWake(sx - lx * 0.55, sz - lz * 0.55, -lx * spread - fx * 0.5, -lz * spread - fz * 0.5, 0.7 + speed * 0.04, 1.8);
+    if (boost && thr > 0) spawnWake(sx, sz, -fx * 2, -fz * 2, 1.1, 1);
+  }
+
+  // attitude sur les vagues
+  const y = wave(B.x, B.z, t);
+  const hb = wave(B.x + fx * 1.4, B.z + fz * 1.4, t), hs = wave(B.x - fx * 1.4, B.z - fz * 1.4, t);
+  const hp = wave(B.x + lx * 0.8, B.z + lz * 0.8, t), hsb = wave(B.x - lx * 0.8, B.z - lz * 0.8, t);
+  const pitchT = Math.atan2(hb - hs, 2.8) + Math.max(-0.1, Math.min(0.14, vf * 0.012)) * (boost ? 1.4 : 1);
+  const rollT = Math.atan2(hp - hsb, 1.6) * 0.8 + B.w * Math.abs(vf) * 0.022;
+  B.pitch += (pitchT - B.pitch) * Math.min(1, 6 * dt);
+  B.roll += (rollT - B.roll) * Math.min(1, 6 * dt);
+  boat.position.set(B.x, y + 0.02, B.z);
+  boat.rotation.set(B.roll, B.h, B.pitch);
+  flagB.rotation.y = Math.sin(t * 9) * 0.25;
+
+  if (engine && AC) {
+    const tgt = muted ? 0 : 0.025 + Math.abs(thr) * 0.035 + (boost && thr > 0 ? 0.015 : 0);
+    engine.g.gain.setTargetAtTime(tgt, AC.currentTime, 0.1);
+    engine.o.frequency.setTargetAtTime(38 + speed * 5 + (thr > 0 ? 8 : 0), AC.currentTime, 0.15);
+    engine.o2.frequency.setTargetAtTime(19 + speed * 2.5, AC.currentTime, 0.15);
+    engine.lp.frequency.setTargetAtTime(220 + speed * 22, AC.currentTime, 0.2);
+  }
+}
+
+function stepFloats(dt, t) {
+  for (const f of FLOAT) {
+    if (!f.alive) continue;
+    if (f.anchor) { f.vx += (f.x0 - f.x) * 3 * dt; f.vz += (f.z0 - f.z) * 3 * dt; }
+    const damp = Math.exp(-1.1 * dt);
+    f.vx *= damp; f.vz *= damp;
+    f.x += f.vx * dt; f.z += f.vz * dt;
+    collideSolids(f, 0.4);
+    if (f.kind === 'gold') {
+      const d = Math.hypot(f.x - B.x, f.z - B.z);
+      if (d < f.r + B.r) { collect(f); continue; }
+    } else {
+      const v = collidePair(B, f, 0.5);
+      if (v > 0) { f.spin += (Math.random() - 0.5) * v * 1.4; if (v > 3 && thudCool <= 0) { thud(v * 0.6); thudCool = 0.15; } }
+    }
+  }
+  for (let i = 0; i < FLOAT.length; i++) for (let j = i + 1; j < FLOAT.length; j++) {
+    const a = FLOAT[i], b = FLOAT[j];
+    if (!a.alive || !b.alive || a.kind === 'gold' || b.kind === 'gold') continue;
+    const v = collidePair(a, b, 0.45);
+    if (v > 0) { a.spin += (Math.random() - 0.5) * v; b.spin += (Math.random() - 0.5) * v; }
+  }
+  for (const f of FLOAT) {
+    if (!f.alive) continue;
+    f.spin *= Math.exp(-1.5 * dt); f.ry += f.spin * dt;
+    const y = wave(f.x, f.z, t), sx = wave(f.x + 0.6, f.z, t) - wave(f.x - 0.6, f.z, t), sz = wave(f.x, f.z + 0.6, t) - wave(f.x, f.z - 0.6, t);
+    f.mesh.position.set(f.x, y + f.y, f.z);
+    f.mesh.rotation.set(sz * 0.6, f.ry + (f.kind === 'gold' ? t * 1.2 : 0), -sx * 0.6);
+    if (f.kind === 'gold') f.mesh.userData.gem.position.y = 1.1 + Math.sin(t * 3 + f.x0) * 0.15;
+  }
+  // strike ?
+  if (!strike) {
+    const down = barrels.filter(b => Math.hypot(b.x - b.x0, b.z - b.z0) > 1.6).length;
+    if (down >= 8) { strike = true; toast(down === 10 ? 'Strike ! Tous les tonneaux sont à l’eau.' : `Joli coup : ${down} tonneaux sur 10 !`); blip(330); setTimeout(() => blip(660), 140); }
+  }
+}
+function collect(f) {
+  f.alive = false; scene.remove(f.mesh); gold++;
+  $('cn').textContent = `${gold} / ${GOLD_TOTAL} bouées d'or`;
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; spawnWake(f.x, f.z, Math.cos(a) * 4, Math.sin(a) * 4, 1, 1); }
+  blip(660); setTimeout(() => blip(990), 120);
+  toast(gold === GOLD_TOTAL ? 'Les 7 bouées d’or ! Bravo, capitaine.' : `Bouée d’or ${gold} / ${GOLD_TOTAL}`);
+}
+
+function stepWake(dt, t) {
+  for (const p of WAKE) {
+    if (p.life <= 0) continue;
+    p.life -= dt;
+    if (p.life <= 0) { p.m.visible = false; continue; }
+    p.vx *= Math.exp(-2 * dt); p.vz *= Math.exp(-2 * dt);
+    p.x += p.vx * dt; p.z += p.vz * dt;
+    const k = 1 - p.life / p.max;
+    p.m.position.set(p.x, wave(p.x, p.z, t) + 0.09, p.z);
+    p.m.scale.setScalar(p.s * (1 + k * 2.2));
+    p.m.material.opacity = 0.75 * (1 - k);
+  }
+}
+
+/* ---------- caméra ---------- */
+const camT = new THREE.Vector3(B.x, 0, B.z);
+const OFF = new THREE.Vector3(1, 1.28, 1).normalize();
+let camDist = 38;
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  camDist = w < 600 ? 48 : w < 900 ? 42 : 38;
+}
+addEventListener('resize', resize); resize();
+
+function updateCamera(dt, t) {
+  const look = new THREE.Vector3(B.x + B.vx * 0.35, 0, B.z + B.vz * 0.35);
+  camT.lerp(look, Math.min(1, 3 * dt));
+  const d = camDist * zoom;
+  if (!started) {
+    const a = t * 0.08;
+    camera.position.set(camT.x + Math.cos(a + Math.PI / 4) * d * 0.72, d * OFF.y + 4, camT.z + Math.sin(a + Math.PI / 4) * d * 0.72);
+  } else camera.position.copy(camT).addScaledVector(OFF, d);
+  camera.lookAt(camT);
+  sun.position.set(camT.x + 18, 34, camT.z + 8);
+  sun.target.position.copy(camT);
+}
+
+/* ---------- boucle ---------- */
+let last = performance.now(), T = 0, mapAcc = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+  thudCool -= dt;
+  if (started) stepBoat(dt, T);
+  else { const y = wave(B.x, B.z, T); boat.position.set(B.x, y, B.z); boat.rotation.set(Math.sin(T * 1.3) * 0.05, B.h, Math.sin(T) * 0.04); }
+  stepFloats(dt, T);
+  stepWake(dt, T);
+  animated.forEach(fn => fn(T));
+  updateSea(T, B.x, B.z);
+  updateCamera(dt, T);
+  // île la plus proche
+  let near = null;
+  for (const o of ISLANDS) if (Math.hypot(B.x - o.x, B.z - o.z) < o.r + 8) near = o.id;
+  if (started) showPanel(near);
+  mapAcc += dt; if (mapAcc > 0.05) { mapAcc = 0; drawMap(); }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- démarrage ---------- */
+const go = $('go');
+const ready = () => { go.disabled = false; go.textContent = 'Larguer les amarres'; };
+(document.fonts && document.fonts.load ? Promise.race([document.fonts.load('700 40px Fredoka'), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve())
+  .catch(() => {}).then(() => {
+    TEXTS.forEach(p => p()); // repeindre les textes une fois la police chargée
+    ready();
+  });
+go.addEventListener('click', () => {
+  started = true; document.body.classList.add('play'); initAudio(); if (AC && AC.state === 'suspended') AC.resume();
+  $('intro').classList.add('gone'); canvas.focus();
+  setTimeout(() => toast('Cap sur les îles ! Approchez-vous pour accoster.'), 500);
+});
+}
+</script>
+</body>
+</html>
